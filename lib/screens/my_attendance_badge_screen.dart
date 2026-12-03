@@ -455,7 +455,7 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
     final String status = timeOff['status']?.toString() ?? 'Approved';
     final String? reason = timeOff['reason']?.toString();
     final bool isInProgress = _isTimeOffCurrentlyInProgress(timeOff);
-
+    final bool hideCancelOption = isAlreadyCheckedIn && isInProgress;
     HapticFeedback.selectionClick();
 
     await showModalBottomSheet<void>(
@@ -529,7 +529,9 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
                         const SizedBox(height: 2),
                         Text(
                           isAlreadyCheckedIn
-                              ? 'Stop your active time-off clock or cancel time-off to resume working'
+                              ? (isInProgress
+                                  ? 'Stop your active time-off clock to resume working, or check out for the day'
+                                  : 'Stop your active time-off clock or cancel time-off to resume working')
                               : (isInProgress
                                   ? 'You are checking in during your active time-off window'
                                   : 'You have time-off scheduled for today'),
@@ -640,6 +642,8 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
               const SizedBox(height: 14),
 
               // Option 1: Cancel Time-Off
+              // Hidden once the time-off has started while checked in — mid time-off the user can only stop it.
+              if (!hideCancelOption) ...[
               InkWell(
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -721,6 +725,7 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
                 ),
               ),
               const SizedBox(height: 10),
+              ],
 
               // Option 2: Stop Time-Off (if in progress or already checked in) OR Keep Time-Off (if upcoming)
               InkWell(
@@ -812,6 +817,62 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
                   ),
                 ),
               ),
+              if (hideCancelOption) ...[
+                const SizedBox(height: 10),
+                // Option 3 (mid time-off while checked in): Check Out for the Day
+                InkWell(
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _handleWfhPunch('CHECK_OUT');
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF78350F).withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFF59E0B), width: 1.5),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF59E0B),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.logout_rounded, color: Colors.white, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Check Out for Day',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              SizedBox(height: 3),
+                              Text(
+                                'Not returning to work today. Record check-out now and keep the time-off as applied.',
+                                style: TextStyle(
+                                  color: Color(0xFFFDE68A),
+                                  fontSize: 11,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
 
               // Dismiss

@@ -84,6 +84,53 @@ class AuthService with ChangeNotifier {
   bool _isServiceAccount = false;
   String? _workMode;
   List<String> _hybridOfficeDays = [];
+  int? _roleId;
+  String? _roleName;
+  int? _hierarchyLevel;
+  String _approveLeaveScope = 'none'; // 'none' | 'subordinates' | 'all'
+  String _approveOnDutyScope = 'none'; // 'none' | 'subordinates' | 'all'
+  String _approveTimeOffScope = 'none'; // 'none' | 'subordinates' | 'all'
+  String _manageScheduleScope = 'none'; // 'none' | 'subordinates' | 'all'
+  bool _canApproveLeave = false;
+  bool _canApproveOnDuty = false;
+  bool _canApproveTimeOff = false;
+  bool _canManageSchedule = false;
+  bool _permissionsSyncedInSession = false;
+  Map<int, int> _roleHierarchyMap = {};
+
+  int? get roleId => _roleId;
+  String? get roleName => _roleName;
+  int? get hierarchyLevel => _hierarchyLevel;
+  String get approveLeaveScope => _approveLeaveScope;
+  String get approveOnDutyScope => _approveOnDutyScope;
+  String get approveTimeOffScope => _approveTimeOffScope;
+  String get manageScheduleScope => _manageScheduleScope;
+  bool get canApproveLeave => _canApproveLeave;
+  bool get canApproveOnDuty => _canApproveOnDuty;
+  bool get canApproveTimeOff => _canApproveTimeOff;
+  bool get canApproveAny => _canApproveLeave || _canApproveOnDuty || _canApproveTimeOff;
+  bool get canManageSchedule => _canManageSchedule;
+  bool get permissionsSyncedInSession => _permissionsSyncedInSession;
+
+  int? getHierarchyLevelForRole(dynamic roleVal) {
+    if (roleVal == null) return null;
+    final id = roleVal is int ? roleVal : int.tryParse(roleVal.toString());
+    if (id == null) return null;
+    return _roleHierarchyMap[id];
+  }
+
+  static String _normalizeScope(dynamic val) {
+    if (val == null) return 'none';
+    final s = val.toString().trim().toLowerCase();
+    if (s == 'all' || s == 'subordinates') return s;
+    if (s == 'true') return 'subordinates';
+    return 'none';
+  }
+
+  static bool _isApprovalEnabled(dynamic val) {
+    final scope = _normalizeScope(val);
+    return scope == 'subordinates' || scope == 'all';
+  }
 
   String get workMode => _workMode ?? 'Office';
   List<String> get hybridOfficeDays => List.unmodifiable(_hybridOfficeDays);
@@ -184,6 +231,19 @@ class AuthService with ChangeNotifier {
         _isServiceAccount = false;
         _workMode = null;
         _hybridOfficeDays = [];
+        _roleId = null;
+        _roleName = null;
+        _hierarchyLevel = null;
+        _approveLeaveScope = 'none';
+        _approveOnDutyScope = 'none';
+        _approveTimeOffScope = 'none';
+        _manageScheduleScope = 'none';
+        _canApproveLeave = false;
+        _canApproveOnDuty = false;
+        _canApproveTimeOff = false;
+        _canManageSchedule = false;
+        _permissionsSyncedInSession = false;
+        _roleHierarchyMap = {};
         await prefs.remove('userData');
         await prefs.remove('token');
         await prefs.remove('userId');
@@ -216,6 +276,40 @@ class AuthService with ChangeNotifier {
         _mustChangePassword = userData['mustChangePassword'] ?? false;
         _canAccessAttendancePortal = userData['can_access_attendance_portal'] ?? false;
         _isServiceAccount = userData['isServiceAccount'] ?? false;
+        _roleId = userData['roleId'] is int
+            ? userData['roleId'] as int
+            : int.tryParse(userData['roleId']?.toString() ?? '');
+        _roleName = userData['roleName']?.toString();
+        _hierarchyLevel = userData['hierarchy_level'] is int
+            ? userData['hierarchy_level'] as int
+            : int.tryParse(userData['hierarchy_level']?.toString() ?? '');
+        _approveLeaveScope = _normalizeScope(
+          userData['approveLeaveScope'] ?? (userData['canApproveLeave'] == true ? 'subordinates' : 'none'),
+        );
+        _approveOnDutyScope = _normalizeScope(
+          userData['approveOnDutyScope'] ?? (userData['canApproveOnDuty'] == true ? 'subordinates' : 'none'),
+        );
+        _approveTimeOffScope = _normalizeScope(
+          userData['approveTimeOffScope'] ?? (userData['canApproveTimeOff'] == true ? 'subordinates' : 'none'),
+        );
+        _manageScheduleScope = _normalizeScope(
+          userData['manageScheduleScope'] ?? (userData['canManageSchedule'] == true ? 'subordinates' : 'none'),
+        );
+        _canApproveLeave = _isApprovalEnabled(_approveLeaveScope);
+        _canApproveOnDuty = _isApprovalEnabled(_approveOnDutyScope);
+        _canApproveTimeOff = _isApprovalEnabled(_approveTimeOffScope);
+        _canManageSchedule = _isApprovalEnabled(_manageScheduleScope);
+        if (userData['roleHierarchyMap'] is Map) {
+          final rawMap = userData['roleHierarchyMap'] as Map;
+          _roleHierarchyMap = {};
+          rawMap.forEach((k, v) {
+            final rk = int.tryParse(k.toString());
+            final rv = v is int ? v : int.tryParse(v.toString());
+            if (rk != null && rv != null) {
+              _roleHierarchyMap[rk] = rv;
+            }
+          });
+        }
         _workMode = userData['work_mode']?.toString() ?? 'Office';
         if (userData['hybrid_office_days'] is List) {
           _hybridOfficeDays = (userData['hybrid_office_days'] as List).map((e) => e.toString()).toList();
@@ -242,9 +336,11 @@ class AuthService with ChangeNotifier {
 
     notifyListeners();
 
-    // Refresh attendance terminal permission in background
+    // Refresh attendance terminal and approval permissions in background
     if (_token != null) {
-      refreshAttendanceTerminalPermission();
+      refreshAttendanceTerminalPermission().then((_) {
+        refreshRolePermissions();
+      });
     }
 
     // Refresh settings using the token just in case public fetch failed or migration not run
@@ -382,6 +478,18 @@ class AuthService with ChangeNotifier {
       _mustChangePassword = responseData['mustChangePassword'] ?? false;
       _canAccessAttendancePortal = responseData['can_access_attendance_portal'] == true;
       _isServiceAccount = responseData['isServiceAccount'] == true;
+      _roleId = role is int ? role : int.tryParse(role?.toString() ?? '');
+      _hierarchyLevel = responseData['hierarchy_level'] is int
+          ? responseData['hierarchy_level'] as int
+          : int.tryParse(responseData['hierarchy_level']?.toString() ?? '');
+      _approveLeaveScope = _normalizeScope(responseData['can_approve_leave']);
+      _approveOnDutyScope = _normalizeScope(responseData['can_approve_onduty']);
+      _approveTimeOffScope = _normalizeScope(responseData['can_approve_timeoff']);
+      _manageScheduleScope = _normalizeScope(responseData['can_manage_schedule']);
+      _canApproveLeave = _isApprovalEnabled(_approveLeaveScope);
+      _canApproveOnDuty = _isApprovalEnabled(_approveOnDutyScope);
+      _canApproveTimeOff = _isApprovalEnabled(_approveTimeOffScope);
+      _canManageSchedule = _isApprovalEnabled(_manageScheduleScope);
       _workMode = responseData['work_mode']?.toString() ?? 'Office';
       if (responseData['hybrid_office_days'] is List) {
         _hybridOfficeDays = (responseData['hybrid_office_days'] as List).map((e) => e.toString()).toList();
@@ -410,6 +518,18 @@ class AuthService with ChangeNotifier {
         'mustChangePassword': _mustChangePassword,
         'can_access_attendance_portal': _canAccessAttendancePortal,
         'isServiceAccount': _isServiceAccount,
+        'roleId': _roleId,
+        'roleName': _roleName,
+        'hierarchy_level': _hierarchyLevel,
+        'approveLeaveScope': _approveLeaveScope,
+        'approveOnDutyScope': _approveOnDutyScope,
+        'approveTimeOffScope': _approveTimeOffScope,
+        'manageScheduleScope': _manageScheduleScope,
+        'canApproveLeave': _canApproveLeave,
+        'canApproveOnDuty': _canApproveOnDuty,
+        'canApproveTimeOff': _canApproveTimeOff,
+        'canManageSchedule': _canManageSchedule,
+        'roleHierarchyMap': _roleHierarchyMap.map((k, v) => MapEntry(k.toString(), v)),
         'work_mode': _workMode,
         'hybrid_office_days': _hybridOfficeDays,
       });
@@ -445,6 +565,9 @@ class AuthService with ChangeNotifier {
         print('Error fetching settings during login: $e');
       }
 
+      // Fetch role permissions (works even if backend signin payload doesn't include approval flags)
+      await refreshRolePermissions(notify: false);
+
       // Log activity
       await ActivityLogger.logLogin(_userName ?? 'User');
       
@@ -478,6 +601,19 @@ class AuthService with ChangeNotifier {
     _mustChangePassword = false;
     _canAccessAttendancePortal = false;
     _isServiceAccount = false;
+    _roleId = null;
+    _roleName = null;
+    _hierarchyLevel = null;
+    _approveLeaveScope = 'none';
+    _approveOnDutyScope = 'none';
+    _approveTimeOffScope = 'none';
+    _manageScheduleScope = 'none';
+    _canApproveLeave = false;
+    _canApproveOnDuty = false;
+    _canApproveTimeOff = false;
+    _canManageSchedule = false;
+    _permissionsSyncedInSession = false;
+    _roleHierarchyMap = {};
     
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('userData');
@@ -522,18 +658,47 @@ class AuthService with ChangeNotifier {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         final bool allowed = data['can_access_attendance_portal'] == true;
+        bool changed = false;
         if (_canAccessAttendancePortal != allowed) {
           _canAccessAttendancePortal = allowed;
-          
-          final prefs = await SharedPreferences.getInstance();
-          final userDataString = prefs.getString('userData');
-          if (userDataString != null) {
-            try {
-              final userData = json.decode(userDataString) as Map<String, dynamic>;
-              userData['can_access_attendance_portal'] = allowed;
-              await prefs.setString('userData', json.encode(userData));
-            } catch (_) {}
+          changed = true;
+        }
+        if (data['role'] != null) {
+          final parsedRole = data['role'] is int ? data['role'] as int : int.tryParse(data['role'].toString());
+          if (parsedRole != null && parsedRole != _roleId) {
+            _roleId = parsedRole;
+            changed = true;
           }
+        }
+        if (data.containsKey('can_approve_leave')) {
+          final scopeL = _normalizeScope(data['can_approve_leave']);
+          final scopeOD = _normalizeScope(data['can_approve_onduty']);
+          final scopeTO = _normalizeScope(data['can_approve_timeoff']);
+          final scopeSched = data.containsKey('can_manage_schedule')
+              ? _normalizeScope(data['can_manage_schedule'])
+              : _manageScheduleScope;
+          final hLevel = data['hierarchy_level'] is int
+              ? data['hierarchy_level'] as int
+              : int.tryParse(data['hierarchy_level']?.toString() ?? '');
+          if (_approveLeaveScope != scopeL ||
+              _approveOnDutyScope != scopeOD ||
+              _approveTimeOffScope != scopeTO ||
+              _manageScheduleScope != scopeSched ||
+              _hierarchyLevel != hLevel) {
+            _approveLeaveScope = scopeL;
+            _approveOnDutyScope = scopeOD;
+            _approveTimeOffScope = scopeTO;
+            _manageScheduleScope = scopeSched;
+            _canApproveLeave = _isApprovalEnabled(scopeL);
+            _canApproveOnDuty = _isApprovalEnabled(scopeOD);
+            _canApproveTimeOff = _isApprovalEnabled(scopeTO);
+            _canManageSchedule = _isApprovalEnabled(scopeSched);
+            _hierarchyLevel = hLevel;
+            changed = true;
+          }
+        }
+        if (changed) {
+          await _persistPermissionFields();
           notifyListeners();
         }
         return allowed;
@@ -542,6 +707,206 @@ class AuthService with ChangeNotifier {
       print('Error refreshing attendance terminal permission: $e');
     }
     return _canAccessAttendancePortal;
+  }
+
+  Future<void> _persistPermissionFields() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final userDataString = prefs.getString('userData');
+      if (userDataString != null) {
+        final userData = json.decode(userDataString) as Map<String, dynamic>;
+        userData['can_access_attendance_portal'] = _canAccessAttendancePortal;
+        userData['roleId'] = _roleId;
+        userData['roleName'] = _roleName;
+        userData['hierarchy_level'] = _hierarchyLevel;
+        userData['approveLeaveScope'] = _approveLeaveScope;
+        userData['approveOnDutyScope'] = _approveOnDutyScope;
+        userData['approveTimeOffScope'] = _approveTimeOffScope;
+        userData['manageScheduleScope'] = _manageScheduleScope;
+        userData['canApproveLeave'] = _canApproveLeave;
+        userData['canApproveOnDuty'] = _canApproveOnDuty;
+        userData['canApproveTimeOff'] = _canApproveTimeOff;
+        userData['canManageSchedule'] = _canManageSchedule;
+        userData['roleHierarchyMap'] = _roleHierarchyMap.map((k, v) => MapEntry(k.toString(), v));
+        await prefs.setString('userData', json.encode(userData));
+      }
+    } catch (_) {}
+  }
+
+  /// Apply permission payload returned directly by backend endpoints (e.g. `/api/leave/requests`)
+  Future<void> applyServerPermissions(Map<String, dynamic> perms, {bool notify = true}) async {
+    final scopeL = _normalizeScope(perms['can_approve_leave']);
+    final scopeOD = _normalizeScope(perms['can_approve_onduty']);
+    final scopeTO = _normalizeScope(perms['can_approve_timeoff']);
+    final parsedRole = perms['role'] is int ? perms['role'] as int : int.tryParse(perms['role']?.toString() ?? '');
+    final parsedHierarchy = perms['hierarchy_level'] is int
+        ? perms['hierarchy_level'] as int
+        : int.tryParse(perms['hierarchy_level']?.toString() ?? '');
+
+    final bool changed = _approveLeaveScope != scopeL ||
+        _approveOnDutyScope != scopeOD ||
+        _approveTimeOffScope != scopeTO ||
+        (parsedRole != null && _roleId != parsedRole) ||
+        _hierarchyLevel != parsedHierarchy;
+
+    if (parsedRole != null) _roleId = parsedRole;
+    _hierarchyLevel = parsedHierarchy;
+    _approveLeaveScope = scopeL;
+    _approveOnDutyScope = scopeOD;
+    _approveTimeOffScope = scopeTO;
+    _canApproveLeave = _isApprovalEnabled(scopeL);
+    _canApproveOnDuty = _isApprovalEnabled(scopeOD);
+    _canApproveTimeOff = _isApprovalEnabled(scopeTO);
+
+    if (changed) {
+      await _persistPermissionFields();
+      if (notify) notifyListeners();
+    }
+  }
+
+  /// Sync live role and approval permissions from Settings (`/api/auth/me` + `/api/roles`)
+  Future<void> refreshRolePermissions({bool notify = true}) async {
+    if (_token == null) return;
+    final client = _createHttpClient();
+    try {
+      bool resolvedViaAuthMe = false;
+
+      // 1. Query `/api/auth/me` to get the logged-in user's live role & permissions from Settings
+      try {
+        final meRes = await client.get(
+          Uri.parse(AppConfig.authMe),
+          headers: {
+            'Content-Type': 'application/json',
+            'x-access-token': _token!,
+          },
+        );
+        if (meRes.statusCode == 200) {
+          final meData = json.decode(meRes.body);
+          if (meData is Map) {
+            _roleId = meData['role'] is int
+                ? meData['role'] as int
+                : int.tryParse(meData['role']?.toString() ?? '');
+            _roleName = meData['role_name']?.toString();
+            _hierarchyLevel = meData['hierarchy_level'] is int
+                ? meData['hierarchy_level'] as int
+                : int.tryParse(meData['hierarchy_level']?.toString() ?? '');
+            _approveLeaveScope = _normalizeScope(meData['can_approve_leave']);
+            _approveOnDutyScope = _normalizeScope(meData['can_approve_onduty']);
+            _approveTimeOffScope = _normalizeScope(meData['can_approve_timeoff']);
+            if (meData.containsKey('can_manage_schedule')) {
+              _manageScheduleScope = _normalizeScope(meData['can_manage_schedule']);
+              _canManageSchedule = _isApprovalEnabled(_manageScheduleScope);
+            }
+            _canApproveLeave = _isApprovalEnabled(_approveLeaveScope);
+            _canApproveOnDuty = _isApprovalEnabled(_approveOnDutyScope);
+            _canApproveTimeOff = _isApprovalEnabled(_approveTimeOffScope);
+            if (meData.containsKey('can_access_attendance_portal')) {
+              _canAccessAttendancePortal = meData['can_access_attendance_portal'] == true;
+            }
+            resolvedViaAuthMe = true;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Fallback for older servers without `/api/auth/me` when _roleId wasn't stored yet
+      String? fallbackRoleName;
+      if (!resolvedViaAuthMe && _roleId == null && !_canAccessAttendancePortal) {
+        try {
+          final badgeRes = await client.get(
+            Uri.parse(AppConfig.myAttendanceBadge),
+            headers: {
+              'Content-Type': 'application/json',
+              'x-access-token': _token!,
+            },
+          );
+          if (badgeRes.statusCode == 200) {
+            final badgeData = json.decode(badgeRes.body);
+            final emp = badgeData['employee'] ?? badgeData['badge']?['employee'];
+            if (emp is Map && emp['role'] != null) {
+              fallbackRoleName = emp['role'].toString().trim();
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 3. Fetch `/api/roles` to populate hierarchy map & resolve role permissions if needed
+      final response = await client.get(
+        Uri.parse(AppConfig.roles),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-access-token': _token!,
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
+        if (decoded is List) {
+          final Map<int, int> newHierarchyMap = {};
+          Map<String, dynamic>? matchedRole;
+
+          for (final item in decoded) {
+            if (item is Map) {
+              final rMap = Map<String, dynamic>.from(item);
+              final int? rId = rMap['id'] is int ? rMap['id'] as int : int.tryParse(rMap['id']?.toString() ?? '');
+              final int? hLvl = rMap['hierarchy_level'] is int
+                  ? rMap['hierarchy_level'] as int
+                  : int.tryParse(rMap['hierarchy_level']?.toString() ?? '');
+              if (rId != null && hLvl != null) {
+                newHierarchyMap[rId] = hLvl;
+              }
+              if (_roleId != null && rId == _roleId) {
+                matchedRole = rMap;
+              } else if (_roleId == null && fallbackRoleName != null && fallbackRoleName.isNotEmpty) {
+                final dispName = rMap['display_name']?.toString().trim().toLowerCase();
+                final rName = rMap['name']?.toString().trim().toLowerCase();
+                if (dispName == fallbackRoleName.toLowerCase() || rName == fallbackRoleName.toLowerCase()) {
+                  matchedRole = rMap;
+                  if (rId != null) _roleId = rId;
+                }
+              }
+            }
+          }
+
+          _roleHierarchyMap = newHierarchyMap;
+          if (matchedRole != null && matchedRole['active'] != false) {
+            // Always keep manageScheduleScope in sync from `/api/roles` as well (supports older servers too)
+            _manageScheduleScope = _normalizeScope(matchedRole['can_manage_schedule']);
+            _canManageSchedule = _isApprovalEnabled(_manageScheduleScope);
+          } else if (_roleId != null && matchedRole != null && matchedRole['active'] == false) {
+            _manageScheduleScope = 'none';
+            _canManageSchedule = false;
+          }
+          if (!resolvedViaAuthMe) {
+            if (matchedRole != null && matchedRole['active'] != false) {
+              _roleName = (matchedRole['display_name'] ?? matchedRole['name'])?.toString();
+              _approveLeaveScope = _normalizeScope(matchedRole['can_approve_leave']);
+              _approveOnDutyScope = _normalizeScope(matchedRole['can_approve_onduty']);
+              _approveTimeOffScope = _normalizeScope(matchedRole['can_approve_timeoff']);
+              _canApproveLeave = _isApprovalEnabled(_approveLeaveScope);
+              _canApproveOnDuty = _isApprovalEnabled(_approveOnDutyScope);
+              _canApproveTimeOff = _isApprovalEnabled(_approveTimeOffScope);
+              final int? hLvl = matchedRole['hierarchy_level'] is int
+                  ? matchedRole['hierarchy_level'] as int
+                  : int.tryParse(matchedRole['hierarchy_level']?.toString() ?? '');
+              _hierarchyLevel = hLvl;
+            } else if (_roleId != null && matchedRole != null && matchedRole['active'] == false) {
+              _approveLeaveScope = 'none';
+              _approveOnDutyScope = 'none';
+              _approveTimeOffScope = 'none';
+              _canApproveLeave = false;
+              _canApproveOnDuty = false;
+              _canApproveTimeOff = false;
+            }
+          }
+        }
+      }
+
+      _permissionsSyncedInSession = true;
+      await _persistPermissionFields();
+      if (notify) notifyListeners();
+    } catch (e) {
+      print('Error refreshing role permissions: $e');
+    }
   }
 
   void setMustChangePassword(bool value) async {

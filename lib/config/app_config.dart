@@ -100,6 +100,7 @@ class AppConfig {
   // ============================================
   
   static String get authSignIn => '$apiBaseUrl/api/auth/signin';
+  static String get authMe => '$apiBaseUrl/api/auth/me';
   static String get authCheck => '$apiBaseUrl/api/auth/check';
   static String get authForgotPassword => '$apiBaseUrl/api/auth/forgot-password';
 
@@ -125,6 +126,14 @@ class AppConfig {
   // Time-off endpoints
   static String get timeOffApply => '$apiBaseUrl/api/timeoff/apply';
   static String get timeOffDetail => '$apiBaseUrl/api/timeoff'; // Append ID: $timeOffDetail/{id}
+
+  // Roles, Approvals & Shift Roster endpoints
+  static String get roles => '$apiBaseUrl/api/roles';
+  static String get manageableRequests => '$apiBaseUrl/api/leave/requests';
+  static String get adminCalendar => '$apiBaseUrl/api/admin/calendar';
+  static String leaveStatusUrl(int id) => '$apiBaseUrl/api/leave/$id/status';
+  static String timeOffStatusUrl(int id) => '$apiBaseUrl/api/timeoff/$id/status';
+  static String onDutyStatusUrl(int id) => '$apiBaseUrl/api/onduty/$id/status';
 
   // Attendance & Kiosk Terminal endpoints
   static String get attendanceStatus => '$apiBaseUrl/api/attendance/status';

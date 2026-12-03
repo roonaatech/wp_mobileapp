@@ -994,6 +994,146 @@ class AttendanceService with ChangeNotifier {
     return responseBody;
   }
 
+  /// Fetch manageable Leave, Time-Off, and On-Duty requests for approval
+  Future<Map<String, dynamic>> fetchManageableRequests({
+    String status = 'Pending',
+    int page = 1,
+    int limit = 100,
+    String staffName = 'All',
+  }) async {
+    if (token == null) {
+      throw Exception('Not authenticated');
+    }
+
+    final uri = Uri.parse(AppConfig.manageableRequests).replace(
+      queryParameters: {
+        'status': status,
+        'page': page.toString(),
+        'limit': limit.toString(),
+        'staff_name': staffName,
+        'leave_type': 'All',
+      },
+    );
+
+    final response = await _client
+        .get(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-access-token': token!,
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+
+    final responseBody = _decodeJsonObject(response.body);
+    if (response.statusCode != 200) {
+      throw Exception(
+        responseBody['message']?.toString() ??
+            'Failed to load approval requests (${response.statusCode})',
+      );
+    }
+    return responseBody;
+  }
+
+  /// Approve, Reject, or Revert a Leave, Time-Off, or On-Duty request
+  Future<void> updateRequestApprovalStatus({
+    required String type,
+    required int id,
+    required String status,
+    String? rejectionReason,
+  }) async {
+    if (token == null) {
+      throw Exception('Not authenticated');
+    }
+
+    String endpoint;
+    final normalizedType = type.trim().toLowerCase();
+    if (normalizedType == 'leave') {
+      endpoint = AppConfig.leaveStatusUrl(id);
+    } else if (normalizedType == 'time_off' || normalizedType == 'timeoff') {
+      endpoint = AppConfig.timeOffStatusUrl(id);
+    } else {
+      endpoint = AppConfig.onDutyStatusUrl(id);
+    }
+
+    final Map<String, dynamic> body = {
+      'status': status,
+    };
+    if (rejectionReason != null && rejectionReason.trim().isNotEmpty) {
+      body['rejection_reason'] = rejectionReason.trim();
+    }
+
+    final response = await _client
+        .put(
+          Uri.parse(endpoint),
+          headers: {
+            'Content-Type': 'application/json',
+            'x-access-token': token!,
+          },
+          body: json.encode(body),
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      final responseBody = _decodeJsonObject(response.body);
+      throw Exception(
+        responseBody['message']?.toString() ??
+            'Failed to update request status (${response.statusCode})',
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Fetch monthly Shift Roster / Calendar events (`GET /api/admin/calendar?year=...&month=...`)
+  Future<List<Map<String, dynamic>>> fetchShiftRosterEvents({
+    required int year,
+    required int month,
+  }) async {
+    if (token == null) {
+      throw Exception('Not authenticated');
+    }
+
+    final uri = Uri.parse(AppConfig.adminCalendar).replace(
+      queryParameters: {
+        'year': year.toString(),
+        'month': month.toString(),
+      },
+    );
+
+    final response = await _client
+        .get(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-access-token': token!,
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      final responseBody = _decodeJsonObject(response.body);
+      throw Exception(
+        responseBody['message']?.toString() ??
+            'Failed to load Shift Roster (${response.statusCode})',
+      );
+    }
+
+    final decoded = json.decode(response.body);
+    final List<Map<String, dynamic>> events = [];
+    if (decoded is List) {
+      for (final raw in decoded) {
+        if (raw is Map) {
+          final ev = Map<String, dynamic>.from(raw);
+          if (ev['date'] != null) {
+            ev['date'] = ev['date'].toString().split('T')[0];
+          }
+          events.add(ev);
+        }
+      }
+    }
+    return events;
+  }
+
   Map<String, dynamic> _decodeJsonObject(String body) {
     try {
       final decoded = json.decode(body);

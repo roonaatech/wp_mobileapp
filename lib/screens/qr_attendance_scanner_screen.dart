@@ -906,7 +906,9 @@ class _QrAttendanceScannerScreenState extends State<QrAttendanceScannerScreen>
                       const SizedBox(height: 4),
                       Text(
                         !isCheckIn
-                            ? 'Welcome back! Stop your time-off clock to resume work, cancel time-off, or check out for the day.'
+                            ? (isTimeOffInProgress
+                                ? 'Welcome back! Stop your time-off clock to resume work, or check out for the day.'
+                                : 'Welcome back! Stop your time-off clock to resume work, cancel time-off, or check out for the day.')
                             : (isTimeOffInProgress
                                 ? 'Checking in during time-off? Cancel time-off to preserve quota, or stop time-off and update its end time to check-in time.'
                                 : 'Checking in early? Cancel to preserve your monthly quota, or keep it to step out later.'),
@@ -1137,6 +1139,8 @@ class _QrAttendanceScannerScreenState extends State<QrAttendanceScannerScreen>
                 const SizedBox(height: 8),
 
                 // Option 2: Cancel Time-Off & Resume Work
+                // (only offered before the time-off has started; mid time-off the user can only stop it)
+                if (!isTimeOffInProgress) ...[
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -1187,6 +1191,7 @@ class _QrAttendanceScannerScreenState extends State<QrAttendanceScannerScreen>
                   ),
                 ),
                 const SizedBox(height: 8),
+                ],
 
                 // Option 3 & 4: Check Out for Day or Cancel Scan
                 Row(

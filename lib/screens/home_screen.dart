@@ -10,6 +10,9 @@ import 'apply_timeoff_screen.dart';
 import 'on_duty_screen.dart';
 import 'kiosk_attendance_screen.dart';
 import 'my_attendance_badge_screen.dart';
+import 'approvals_screen.dart';
+import 'shift_roster_screen.dart';
+import '../widgets/app_navigation_drawer.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -20,13 +23,193 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey<_LeaveDashboardState> _dashboardKey = GlobalKey();
   Key _timeOffKey = UniqueKey();
+
+  bool _lastCanApproveAny = false;
+  bool _syncingInitialPerms = false;
+  int _pendingApprovalsCount = 0;
+  int _pendingLeaveApprovals = 0;
+  int _pendingTimeOffApprovals = 0;
+  int _pendingOnDutyApprovals = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncPermissionsAndPendingCount();
+    });
+  }
+
+  Future<void> _syncPermissionsAndPendingCount() async {
+    if (!mounted) return;
+    final authService = Provider.of<AuthService>(context, listen: false);
+    if (authService.token != null) {
+      await authService.refreshRolePermissions();
+    }
+    if (mounted) {
+      await _refreshPendingApprovalsCount();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final authService = Provider.of<AuthService>(context);
+    if (authService.isAuth && !authService.permissionsSyncedInSession && !_syncingInitialPerms) {
+      _syncingInitialPerms = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          await _syncPermissionsAndPendingCount();
+        } finally {
+          _syncingInitialPerms = false;
+        }
+      });
+    }
+    if (authService.canApproveAny != _lastCanApproveAny) {
+      _lastCanApproveAny = authService.canApproveAny;
+      if (_lastCanApproveAny) {
+        _refreshPendingApprovalsCount();
+      } else {
+        _pendingApprovalsCount = 0;
+        _pendingLeaveApprovals = 0;
+        _pendingTimeOffApprovals = 0;
+        _pendingOnDutyApprovals = 0;
+      }
+    }
+  }
+
+  Future<void> _refreshPendingApprovalsCount() async {
+    if (!mounted) return;
+    final authService = Provider.of<AuthService>(context, listen: false);
+    if (!authService.canApproveAny || authService.token == null) {
+      if (mounted && _pendingApprovalsCount != 0) {
+        setState(() {
+          _pendingApprovalsCount = 0;
+          _pendingLeaveApprovals = 0;
+          _pendingTimeOffApprovals = 0;
+          _pendingOnDutyApprovals = 0;
+        });
+      }
+      return;
+    }
+
+    try {
+      final service = Provider.of<AttendanceService>(context, listen: false);
+      final res = await service.fetchManageableRequests(
+        status: 'Pending',
+        page: 1,
+        limit: 100,
+      );
+      if (res['permissions'] is Map) {
+        await authService.applyServerPermissions(
+          Map<String, dynamic>.from(res['permissions'] as Map),
+        );
+      }
+      final items = res['items'];
+      int lCount = 0;
+      int tCount = 0;
+      int odCount = 0;
+      if (items is List) {
+        for (final raw in items) {
+          if (raw is Map) {
+            final t = (raw['type'] ?? '').toString();
+            if (t == 'leave' && authService.canApproveLeave) lCount++;
+            if (t == 'time_off' && authService.canApproveTimeOff) tCount++;
+            if (t == 'on_duty' && authService.canApproveOnDuty) odCount++;
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _pendingLeaveApprovals = lCount;
+        _pendingTimeOffApprovals = tCount;
+        _pendingOnDutyApprovals = odCount;
+        _pendingApprovalsCount = lCount + tCount + odCount;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _openApprovalsScreen() async {
+    final authService = Provider.of<AuthService>(context, listen: false);
+    if (!authService.canApproveAny) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => ApprovalsScreen(
+          onBack: () => Navigator.of(ctx).pop(),
+          onApprovalChanged: _refreshPendingApprovalsCount,
+        ),
+      ),
+    );
+    _refreshPendingApprovalsCount();
+    _dashboardKey.currentState?._loadLeaves();
+  }
+
+  Future<void> _openShiftRosterScreen() async {
+    final authService = Provider.of<AuthService>(context, listen: false);
+    if (!authService.canManageSchedule) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => ShiftRosterScreen(
+          onBack: () => Navigator.of(ctx).pop(),
+        ),
+      ),
+    );
+  }
+
+  String _activeDrawerKey(AuthService authService) {
+    final bool att = authService.isAttendanceModuleEnabled;
+    if (_currentIndex == 0) return 'home';
+    if (att) {
+      if (_currentIndex == 1) return 'badge';
+      if (_currentIndex == 2) return 'leave';
+      if (_currentIndex == 3) return 'timeoff';
+      if (_currentIndex == 4) return 'onduty';
+    } else {
+      if (_currentIndex == 1) return 'leave';
+      if (_currentIndex == 2) return 'timeoff';
+      if (_currentIndex == 3) return 'onduty';
+    }
+    return 'home';
+  }
+
+  void _handleDrawerSelect(String key) {
+    final authService = Provider.of<AuthService>(context, listen: false);
+    final bool att = authService.isAttendanceModuleEnabled;
+    switch (key) {
+      case 'home':
+        _onTabTapped(0);
+        break;
+      case 'badge':
+        if (att) _onTabTapped(1);
+        break;
+      case 'leave':
+        _onTabTapped(att ? 2 : 1);
+        break;
+      case 'timeoff':
+        _onTabTapped(att ? 3 : 2);
+        break;
+      case 'onduty':
+        _onTabTapped(att ? 4 : 3);
+        break;
+      case 'approvals':
+        _openApprovalsScreen();
+        break;
+      case 'shift_roster':
+        _openShiftRosterScreen();
+        break;
+      case 'change_password':
+        Navigator.pushNamed(context, '/change-password');
+        break;
+    }
+  }
 
   void _onTabTapped(int index) {
     if (index == 0 && _currentIndex == 0) {
       // If tapping Home while on Home, refresh
       _dashboardKey.currentState?._loadLeaves();
+      _refreshPendingApprovalsCount();
     } else {
       final authService = Provider.of<AuthService>(context, listen: false);
       final int timeOffIndex = authService.isAttendanceModuleEnabled ? 3 : 2;
@@ -39,7 +222,8 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       // If coming back to home, refresh
       if (index == 0) {
-         _dashboardKey.currentState?._loadLeaves();
+        _dashboardKey.currentState?._loadLeaves();
+        _refreshPendingApprovalsCount();
       }
     }
   }
@@ -88,7 +272,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final authService = Provider.of<AuthService>(context);
     final bool canAccessAttendance = authService.canAccessAttendancePortal;
     final bool attendanceEnabled = authService.isAttendanceModuleEnabled;
-    final bool isWfhDay = authService.isWfhToday;
 
     if (canAccessAttendance) {
       if (!attendanceEnabled) {
@@ -180,74 +363,47 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final List<Widget> screens = [
-      LeaveDashboard(key: _dashboardKey),
+      LeaveDashboard(
+        key: _dashboardKey,
+        pendingApprovalsCount: _pendingApprovalsCount,
+        pendingLeaveApprovals: _pendingLeaveApprovals,
+        pendingTimeOffApprovals: _pendingTimeOffApprovals,
+        pendingOnDutyApprovals: _pendingOnDutyApprovals,
+        onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
+        onOpenApprovals: _openApprovalsScreen,
+      ),
       if (attendanceEnabled) MyAttendanceBadgeScreen(onBackToHome: _goToHomeAndRefresh),
       ApplyLeaveScreen(onSuccess: _goToHomeAndRefresh),
       ApplyTimeOffScreen(key: _timeOffKey, onSuccess: _goToHomeAndRefresh),
       OnDutyScreen(onVisitEnded: _goToHomeAndRefresh),
     ];
 
-    if (_currentIndex >= screens.length) {
-      _currentIndex = 0;
-    }
+    final int effectiveIndex = _currentIndex >= screens.length ? 0 : _currentIndex;
 
     return PopScope(
-      canPop: _currentIndex == 0,
+      canPop: effectiveIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (_currentIndex != 0) {
+        if (effectiveIndex != 0) {
           _goToHomeAndRefresh();
         }
       },
       child: Scaffold(
-        body: IndexedStack(
-          index: _currentIndex,
-          children: screens,
+        key: _scaffoldKey,
+        drawer: AppNavigationDrawer(
+          activeItem: _activeDrawerKey(authService),
+          pendingApprovalsCount: _pendingApprovalsCount,
+          onSelectItem: _handleDrawerSelect,
+          onSignOut: () => authService.logout(),
         ),
-        bottomNavigationBar: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: Colors.grey.shade200)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 10,
-                offset: const Offset(0, -5),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildNavItem(
-                icon: Icons.home_rounded, 
-                label: 'Home', 
-                index: 0,
-              ),
-              if (attendanceEnabled)
-                _buildNavItem(
-                  icon: isWfhDay ? Icons.home_work_rounded : Icons.qr_code_2_rounded, 
-                  label: isWfhDay ? 'WFH Punch' : 'Badge', 
-                  index: 1,
-                ),
-              _buildNavItem(
-                icon: Icons.calendar_month_outlined, 
-                label: 'Leave', 
-                index: attendanceEnabled ? 2 : 1,
-              ),
-              _buildNavItem(
-                icon: Icons.access_time, 
-                label: 'Time-Off', 
-                index: attendanceEnabled ? 3 : 2,
-              ),
-              _buildNavItem(
-                icon: Icons.business_center_outlined, 
-                label: 'On-Duty', 
-                index: attendanceEnabled ? 4 : 3,
-              ),
-            ],
-          ),
+        onDrawerChanged: (isOpened) {
+          if (isOpened) {
+            _syncPermissionsAndPendingCount();
+          }
+        },
+        body: IndexedStack(
+          index: effectiveIndex,
+          children: screens,
         ),
       ),
     );
@@ -292,7 +448,22 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class LeaveDashboard extends StatefulWidget {
-  const LeaveDashboard({super.key});
+  final int pendingApprovalsCount;
+  final int pendingLeaveApprovals;
+  final int pendingTimeOffApprovals;
+  final int pendingOnDutyApprovals;
+  final VoidCallback? onOpenDrawer;
+  final VoidCallback? onOpenApprovals;
+
+  const LeaveDashboard({
+    super.key,
+    this.pendingApprovalsCount = 0,
+    this.pendingLeaveApprovals = 0,
+    this.pendingTimeOffApprovals = 0,
+    this.pendingOnDutyApprovals = 0,
+    this.onOpenDrawer,
+    this.onOpenApprovals,
+  });
 
   @override
   State<LeaveDashboard> createState() => _LeaveDashboardState();
@@ -354,7 +525,9 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
     try {
       final service = Provider.of<AttendanceService>(context, listen: false);
       try {
-        Provider.of<AuthService>(context, listen: false).refreshGlobalSettings();
+        final authSvc = Provider.of<AuthService>(context, listen: false);
+        authSvc.refreshGlobalSettings();
+        authSvc.refreshRolePermissions();
       } catch (_) {}
       final leaves = await service.getMyLeaves();
       final stats = await service.getDashboardStats();
@@ -1282,63 +1455,82 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Welcome,', style: TextStyle(color: Colors.white70, fontSize: 14)),
-                      Text(
-                        authService.userName ?? 'User',
-                        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      if (authService.isAttendanceModuleEnabled)
-                        IconButton(
-                          icon: Icon(isWfhDay ? Icons.home_work_rounded : Icons.qr_code_2_rounded, color: Colors.white),
-                          tooltip: isWfhDay ? 'WFH Attendance Punch' : 'My Smart Badge',
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => MyAttendanceBadgeScreen(
-                                  onBackToHome: () => Navigator.of(context).pop(),
+                  if (widget.onOpenDrawer != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: InkWell(
+                        onTap: widget.onOpenDrawer,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              const Icon(Icons.menu_rounded, color: Colors.white, size: 22),
+                              if (authService.canApproveAny && widget.pendingApprovalsCount > 0)
+                                Positioned(
+                                  right: -6,
+                                  top: -6,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
+                                    constraints: const BoxConstraints(minWidth: 16),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEF4444),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: Colors.white, width: 1.2),
+                                    ),
+                                    child: Text(
+                                      widget.pendingApprovalsCount > 99
+                                          ? '99+'
+                                          : widget.pendingApprovalsCount.toString(),
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
+                            ],
+                          ),
                         ),
-                      // Settings Menu (only show if WorkPulse-only user)
-                      if (authService.isWorkPulseOnlyUser)
-                        PopupMenuButton<String>(
-                          icon: const Icon(Icons.settings, color: Colors.white),
-                          onSelected: (value) {
-                            if (value == 'change_password') {
-                              Navigator.pushNamed(context, '/change-password');
-                            }
-                          },
-                          itemBuilder: (context) => [
-                            const PopupMenuItem(
-                              value: 'change_password',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.lock, size: 18, color: Color(0xFF3B82F6)),
-                                  SizedBox(width: 8),
-                                  Text('Change Password'),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.logout, color: Colors.white),
-                        onPressed: () => authService.logout(),
                       ),
-                    ],
-                  )
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Welcome,', style: TextStyle(color: Colors.white70, fontSize: 13.5)),
+                        Text(
+                          authService.userName ?? 'User',
+                          style: const TextStyle(color: Colors.white, fontSize: 19.5, fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (authService.isAttendanceModuleEnabled)
+                    IconButton(
+                      icon: Icon(isWfhDay ? Icons.home_work_rounded : Icons.qr_code_2_rounded, color: Colors.white),
+                      tooltip: isWfhDay ? 'WFH Attendance Punch' : 'My Smart Badge',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => MyAttendanceBadgeScreen(
+                              onBackToHome: () => Navigator.of(context).pop(),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
             ],
@@ -1487,6 +1679,89 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
             ),
           ),
         ),
+
+        // Pending Approvals Quick Banner (shown for users with approval permissions when pending requests exist)
+        if (authService.canApproveAny && widget.pendingApprovalsCount > 0 && widget.onOpenApprovals != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            child: InkWell(
+              onTap: widget.onOpenApprovals,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.5)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.fact_check_rounded, color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${widget.pendingApprovalsCount} Pending Approval${widget.pendingApprovalsCount == 1 ? '' : 's'}',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF78350F),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              if (authService.canApproveLeave && widget.pendingLeaveApprovals > 0)
+                                'Leave: ${widget.pendingLeaveApprovals}',
+                              if (authService.canApproveTimeOff && widget.pendingTimeOffApprovals > 0)
+                                'Time-Off: ${widget.pendingTimeOffApprovals}',
+                              if (authService.canApproveOnDuty && widget.pendingOnDutyApprovals > 0)
+                                'On-Duty: ${widget.pendingOnDutyApprovals}',
+                            ].join('  •  '),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF92400E),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD97706),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Review',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
 
         // Year Selector - Enhanced Design
         Padding(
