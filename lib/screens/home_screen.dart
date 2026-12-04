@@ -13,6 +13,7 @@ import 'my_attendance_badge_screen.dart';
 import 'approvals_screen.dart';
 import 'shift_roster_screen.dart';
 import '../widgets/app_navigation_drawer.dart';
+import '../theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -371,6 +372,7 @@ class _HomeScreenState extends State<HomeScreen> {
         pendingOnDutyApprovals: _pendingOnDutyApprovals,
         onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
         onOpenApprovals: _openApprovalsScreen,
+        onQuickAction: _handleDrawerSelect,
       ),
       if (attendanceEnabled) MyAttendanceBadgeScreen(onBackToHome: _goToHomeAndRefresh),
       ApplyLeaveScreen(onSuccess: _goToHomeAndRefresh),
@@ -454,6 +456,7 @@ class LeaveDashboard extends StatefulWidget {
   final int pendingOnDutyApprovals;
   final VoidCallback? onOpenDrawer;
   final VoidCallback? onOpenApprovals;
+  final ValueChanged<String>? onQuickAction;
 
   const LeaveDashboard({
     super.key,
@@ -463,6 +466,7 @@ class LeaveDashboard extends StatefulWidget {
     this.pendingOnDutyApprovals = 0,
     this.onOpenDrawer,
     this.onOpenApprovals,
+    this.onQuickAction,
   });
 
   @override
@@ -1434,570 +1438,637 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
     final bool isWfhDay = authService.isWfhToday;
+    final String userName = (authService.userName ?? 'User').trim();
+    final String userInitial = userName.isNotEmpty ? userName[0].toUpperCase() : 'U';
 
-    return Column(
-      children: [
-        // Header
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 50, 20, 20),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.only(
-              bottomLeft: Radius.circular(20),
-              bottomRight: Radius.circular(20),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (widget.onOpenDrawer != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: InkWell(
-                        onTap: widget.onOpenDrawer,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              const Icon(Icons.menu_rounded, color: Colors.white, size: 22),
-                              if (authService.canApproveAny && widget.pendingApprovalsCount > 0)
-                                Positioned(
-                                  right: -6,
-                                  top: -6,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
-                                    constraints: const BoxConstraints(minWidth: 16),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFEF4444),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: Colors.white, width: 1.2),
-                                    ),
-                                    child: Text(
-                                      widget.pendingApprovalsCount > 99
-                                          ? '99+'
-                                          : widget.pendingApprovalsCount.toString(),
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Welcome,', style: TextStyle(color: Colors.white70, fontSize: 13.5)),
-                        Text(
-                          authService.userName ?? 'User',
-                          style: const TextStyle(color: Colors.white, fontSize: 19.5, fontWeight: FontWeight.bold),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (authService.isAttendanceModuleEnabled)
-                    IconButton(
-                      icon: Icon(isWfhDay ? Icons.home_work_rounded : Icons.qr_code_2_rounded, color: Colors.white),
-                      tooltip: isWfhDay ? 'WFH Attendance Punch' : 'My Smart Badge',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => MyAttendanceBadgeScreen(
-                              onBackToHome: () => Navigator.of(context).pop(),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
+    final int totalLeavesCount = (_stats['totalLeaves'] as num?)?.toInt() ?? 0;
+    final int totalOnDutyCount = (_stats['onDutyLeaves'] as num?)?.toInt() ?? 0;
+    final int totalTimeOffCount = (_stats['timeOffLeaves'] as num?)?.toInt() ?? 0;
+    final int pendingCount = (_stats['pendingLeaves'] as num?)?.toInt() ?? 0;
+    final int approvedCount = (_stats['approvedLeaves'] as num?)?.toInt() ?? 0;
+    final int rejectedCount = (_stats['rejectedLeaves'] as num?)?.toInt() ?? 0;
+    final int activeOnDutyCount = (_stats['activeOnDuty'] as num?)?.toInt() ?? 0;
+    final int totalRequests = totalLeavesCount + totalOnDutyCount + totalTimeOffCount;
 
-        // Smart Badge / WFH Punch Quick Action Banner
-        if (authService.isAttendanceModuleEnabled)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: InkWell(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => MyAttendanceBadgeScreen(
-                    onBackToHome: () => Navigator.of(context).pop(),
-                  ),
-                ),
-              );
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: _isTodayHoliday
-                    ? const Color(0xFF14B8A6).withOpacity(0.35)
-                    : (isWfhDay 
-                        ? const Color(0xFF10B981).withOpacity(0.35) 
-                        : const Color(0xFF38BDF8).withOpacity(0.35)),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: _isTodayHoliday
-                      ? const Color(0xFF14B8A6).withOpacity(0.15)
-                      : (isWfhDay 
-                          ? const Color(0xFF10B981).withOpacity(0.12) 
-                          : const Color(0xFF38BDF8).withOpacity(0.12)),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
+    final sortedYears = _availableYears.toList()..sort((a, b) => b.compareTo(a));
+    if (sortedYears.isEmpty) sortedYears.add(_selectedYear);
+
+    final bool isDark = AppTheme.isDark(context);
+    final Color textPrimary = AppTheme.textPrimary(context);
+    final Color textSecondary = AppTheme.textSecondary(context);
+    final Color borderColor = AppTheme.border(context);
+    final Color surfaceCard = AppTheme.cardBg(context);
+    final Color accentColor = AppTheme.accentText(context);
+
+    return Container(
+      decoration: AppTheme.pageBackground(context),
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            // Top Bar (Theme-aware)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: _isTodayHoliday
-                          ? [const Color(0xFF0D9488), const Color(0xFF14B8A6)]
-                          : (isWfhDay 
-                              ? [const Color(0xFF059669), const Color(0xFF10B981)] 
-                              : [const Color(0xFF6366F1), const Color(0xFF06B6D4)]),
+                  IconButton(
+                    onPressed: widget.onOpenDrawer,
+                    icon: Icon(Icons.menu_rounded, color: textPrimary, size: 24),
+                    tooltip: 'Menu',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                  ),
+                  const Spacer(),
+                  if (authService.isAttendanceModuleEnabled)
+                    IconButton(
+                      onPressed: () => widget.onQuickAction?.call('badge'),
+                      tooltip: isWfhDay ? 'WFH Punch' : 'My Badge',
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            Icons.qr_code_2_rounded,
+                            color: textPrimary,
+                            size: 22,
+                          ),
+                          Positioned(
+                            right: -2,
+                            top: -2,
+                            child: Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(
-                      _isTodayHoliday
-                        ? Icons.beach_access_rounded
-                        : (isWfhDay ? Icons.home_work_rounded : Icons.qr_code_2_rounded), 
-                      color: Colors.white, 
-                      size: 24,
+                  if (authService.canApproveAny && widget.onOpenApprovals != null)
+                    IconButton(
+                      onPressed: widget.onOpenApprovals,
+                      tooltip: 'Approvals',
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            Icons.notifications_none_rounded,
+                            color: textPrimary,
+                            size: 23,
+                          ),
+                          if (widget.pendingApprovalsCount > 0)
+                            Positioned(
+                              right: -1,
+                              top: -1,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Container(
+                    width: 1,
+                    height: 22,
+                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                    color: isDark ? AppTheme.darkBorderStrong : AppTheme.hairline,
+                  ),
+                  GestureDetector(
+                    onTap: () => _showUserProfileSheet(context, authService),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: AppTheme.brandGradient,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        userInitial,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 14),
+                ],
+              ),
+            ),
+
+            // Title Row: Eyebrow + Large Title + Year Selector + Gradient '+' Button
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Flexible(
-                              child: Text(
-                                _isTodayHoliday
-                                  ? 'Company Holiday'
-                                  : (isWfhDay ? 'WFH Attendance' : 'My Attendance Badge'),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            Text(
+                              _isTodayHoliday
+                                  ? 'Holiday • $_todayHolidayName'
+                                  : 'WorkPulse',
+                              style: TextStyle(
+                                color: accentColor,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: _isTodayHoliday
-                                  ? const Color(0xFF14B8A6).withOpacity(0.2)
-                                  : (isWfhDay 
-                                      ? const Color(0xFF10B981).withOpacity(0.2) 
-                                      : const Color(0xFF06B6D4).withOpacity(0.2)),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                _isTodayHoliday
-                                  ? '• HOLIDAY'
-                                  : (isWfhDay ? '• REMOTE' : '• LIVE'),
+                            Text('  •  ', style: TextStyle(color: textSecondary, fontSize: 12)),
+                            DropdownButtonHideUnderline(
+                              child: DropdownButton<int>(
+                                value: sortedYears.contains(_selectedYear) ? _selectedYear : sortedYears.first,
+                                isDense: true,
+                                dropdownColor: surfaceCard,
+                                icon: Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: accentColor),
                                 style: TextStyle(
-                                  color: _isTodayHoliday
-                                    ? const Color(0xFF2DD4BF)
-                                    : (isWfhDay ? const Color(0xFF34D399) : const Color(0xFF38BDF8)),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: accentColor,
                                 ),
+                                items: sortedYears
+                                    .map((y) => DropdownMenuItem<int>(value: y, child: Text(y.toString())))
+                                    .toList(),
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setState(() {
+                                      _selectedYear = val;
+                                      _applyFilterAndYear(_selectedFilter, val);
+                                    });
+                                  }
+                                },
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _isTodayHoliday
-                            ? 'Today is $_todayHolidayName. Office is closed.'
-                            : (isWfhDay 
-                                ? 'Tap to punch check-in / check-out' 
-                                : 'Tap to scan at front desk kiosk'),
-                          style: const TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 12,
+                          'My Requests',
+                          style: TextStyle(
+                            color: textPrimary,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.6,
+                            height: 1.15,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
-                  Icon(
-                    Icons.chevron_right_rounded, 
-                    color: _isTodayHoliday
-                      ? const Color(0xFF2DD4BF)
-                      : (isWfhDay ? const Color(0xFF34D399) : const Color(0xFF38BDF8)), 
-                    size: 22,
+                  // Signature Gradient '+' Quick Action Button
+                  PopupMenuButton<String>(
+                    tooltip: 'New Request',
+                    offset: const Offset(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: isDark ? AppTheme.darkBorderStrong : AppTheme.hairline),
+                    ),
+                    color: surfaceCard,
+                    elevation: 6,
+                    onSelected: (val) => widget.onQuickAction?.call(val),
+                    itemBuilder: (ctx) => [
+                      PopupMenuItem(
+                        value: 'leave',
+                        child: Row(
+                          children: [
+                            Icon(Icons.calendar_today_outlined, size: 18, color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo),
+                            const SizedBox(width: 10),
+                            Text('Apply Leave', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: textPrimary)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'timeoff',
+                        child: Row(
+                          children: [
+                            Icon(Icons.access_time_rounded, size: 18, color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo),
+                            const SizedBox(width: 10),
+                            Text('Apply Time-Off', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: textPrimary)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'onduty',
+                        child: Row(
+                          children: [
+                            Icon(Icons.business_center_outlined, size: 18, color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo),
+                            const SizedBox(width: 10),
+                            Text('Start On-Duty', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: textPrimary)),
+                          ],
+                        ),
+                      ),
+                    ],
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: AppTheme.brandGradient,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x554F46E5),
+                            blurRadius: 12,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-        ),
 
-        // Pending Approvals Quick Banner (shown for users with approval permissions when pending requests exist)
-        if (authService.canApproveAny && widget.pendingApprovalsCount > 0 && widget.onOpenApprovals != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-            child: InkWell(
-              onTap: widget.onOpenApprovals,
-              borderRadius: BorderRadius.circular(14),
+            Divider(height: 1, color: borderColor),
+
+            // Segmented Bar: All | Pending | Approved
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.5)),
+                  color: isDark ? AppTheme.darkSurface : AppTheme.surfaceMuted,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.fact_check_rounded, color: Colors.white, size: 20),
+                    _buildEditorialSegment(
+                      label: 'All',
+                      count: totalRequests,
+                      isSelected: _selectedFilter == null,
+                      onTap: () {
+                        setState(() {
+                          _selectedFilter = null;
+                          _applyFilterAndYear(null, _selectedYear);
+                        });
+                      },
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${widget.pendingApprovalsCount} Pending Approval${widget.pendingApprovalsCount == 1 ? '' : 's'}',
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF78350F),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              if (authService.canApproveLeave && widget.pendingLeaveApprovals > 0)
-                                'Leave: ${widget.pendingLeaveApprovals}',
-                              if (authService.canApproveTimeOff && widget.pendingTimeOffApprovals > 0)
-                                'Time-Off: ${widget.pendingTimeOffApprovals}',
-                              if (authService.canApproveOnDuty && widget.pendingOnDutyApprovals > 0)
-                                'On-Duty: ${widget.pendingOnDutyApprovals}',
-                            ].join('  •  '),
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF92400E),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+                    _buildEditorialSegment(
+                      label: 'Pending',
+                      count: pendingCount,
+                      isSelected: _selectedFilter == 'Pending',
+                      onTap: () {
+                        setState(() {
+                          _selectedFilter = 'Pending';
+                          _applyFilterAndYear('Pending', _selectedYear);
+                        });
+                      },
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD97706),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Text(
-                        'Review',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                    _buildEditorialSegment(
+                      label: 'Approved',
+                      count: approvedCount,
+                      isSelected: _selectedFilter == 'Approved',
+                      onTap: () {
+                        setState(() {
+                          _selectedFilter = 'Approved';
+                          _applyFilterAndYear('Approved', _selectedYear);
+                        });
+                      },
                     ),
                   ],
                 ),
               ),
             ),
-          ),
 
-        // Year Selector - Enhanced Design
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Colors.grey[50]!, Colors.grey[100]!],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+            // Compact Type Filter Row (Leave / Time-Off / On-Duty / Rejected)
+            SizedBox(
+              height: 32,
+              child: ListView(
+                controller: _statsScrollController,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                children: [
+                  _buildCompactFilterPill('Total Leaves', 'Leave ($totalLeavesCount)'),
+                  _buildCompactFilterPill('Total Time-Off', 'Time-Off ($totalTimeOffCount)'),
+                  _buildCompactFilterPill('Total On-Duty', 'On-Duty ($totalOnDutyCount)'),
+                  _buildCompactFilterPill('Rejected', 'Rejected ($rejectedCount)'),
+                  if (activeOnDutyCount > 0)
+                    _buildCompactFilterPill('Active On-Duty', 'Active ($activeOnDutyCount)'),
+                ],
               ),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey[200]!, width: 1),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.03),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.calendar_today, size: 14, color: Color(0xFF3B82F6)),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Year',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF8FA3D1).withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        _selectedYear.toString(),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: Color(0xFF3B82F6),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: Row(
-                    children: [
-                      ..._availableYears.toList()..sort((a, b) => b.compareTo(a)),
-                    ].map((year) {
-                      final isSelected = _selectedYear == year;
-                      final isCurrentYear = year == ISTHelper.now().year;
-                      
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 4.0),
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _selectedYear = year;
-                              _applyFilterAndYear(_selectedFilter, year);
-                            });
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              gradient: isSelected
-                                  ? const LinearGradient(
-                                      colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    )
-                                  : LinearGradient(
-                                      colors: [Colors.white, Colors.grey[50]!],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: isSelected ? Colors.transparent : Colors.grey[300]!,
-                                width: 1,
-                              ),
-                              boxShadow: [
-                                if (isSelected)
-                                  BoxShadow(
-                                    color: const Color(0xFF8FA3D1).withOpacity(0.2),
-                                    blurRadius: 3,
-                                    offset: const Offset(0, 1),
-                                  )
-                                else
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.03),
-                                    blurRadius: 2,
-                                    offset: const Offset(0, 0.5),
-                                  ),
-                              ],
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  year.toString(),
-                                  style: TextStyle(
-                                    color: isSelected ? Colors.white : Colors.grey[800],
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 9,
-                                    letterSpacing: 0.2,
-                                  ),
-                                ),
-                                if (isCurrentYear)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 1.0),
-                                    child: Text(
-                                      'Now',
-                                      style: TextStyle(
-                                        color: isSelected ? Colors.white70 : Colors.grey[600],
-                                        fontSize: 6,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
+            const SizedBox(height: 10),
+
+            Divider(height: 1, color: borderColor),
+
+            // Requests List
+            Expanded(
+              child: _isLoading
+                  ? Center(child: CircularProgressIndicator(color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo))
+                  : _filteredLeaves.isEmpty
+                      ? _buildEmptyStateWithUpcoming()
+                      : RefreshIndicator(
+                          color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo,
+                          backgroundColor: surfaceCard,
+                          onRefresh: _loadLeaves,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                            itemCount: _filteredLeaves.length,
+                            itemBuilder: (context, index) => _buildLeaveItem(_filteredLeaves[index]),
                           ),
                         ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showUserProfileSheet(BuildContext context, AuthService authService) {
+    final String name = (authService.userName ?? 'User').trim();
+    final String initial = name.isNotEmpty ? name[0].toUpperCase() : 'U';
+    final String email = (authService.userEmail ?? '').trim();
+    final String role = (authService.roleName ?? 'Employee').trim();
+    final String staffId = (authService.userId ?? '').trim();
+    final String workMode = authService.isWfhToday ? 'Work From Home' : 'In Office';
+
+    final bool isDark = AppTheme.isDark(context);
+    final Color sheetBg = isDark ? AppTheme.darkBgMid : Colors.white;
+    final Color cardBg = isDark ? AppTheme.darkSurface : const Color(0xFFF8FAFC);
+    final Color borderCol = isDark ? AppTheme.darkBorder : AppTheme.hairline;
+    final Color textPrimary = AppTheme.textPrimary(context);
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: sheetBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(color: isDark ? AppTheme.darkBorderStrong : AppTheme.hairline, width: 1),
           ),
         ),
-
-        // List
-        Expanded(
-          child: _isLoading 
-            ? const Center(child: CircularProgressIndicator())
-            : _filteredLeaves.isEmpty
-              ? _buildEmptyStateWithUpcoming()
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _filteredLeaves.length,
-                  itemBuilder: (context, index) => _buildLeaveItem(_filteredLeaves[index]),
-                ),
-        ),
-
-        // Stats Grid (Bottom) - Single Row layout with scroll indicators
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12.0),
-          child: Row(
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // Left Arrow
-              GestureDetector(
-                onTap: _scrollStatsLeft,
-                child: Container(
-                  width: 30,
-                  height: 60,
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.chevron_left, color: Color(0xFF3B82F6), size: 24),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? AppTheme.darkBorderStrong : const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              // Scrollable Cards
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _statsScrollController,
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 120,
-                        child: _buildStatCard('Total Leaves', (_stats['totalLeaves'] ?? 0).toString(), Colors.purple),
-                      ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 120,
-                        child: _buildStatCard('Total On-Duty', (_stats['onDutyLeaves'] ?? 0).toString(), Colors.blue),
-                      ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 120,
-                        child: _buildStatCard('Total Time-Off', (_stats['timeOffLeaves'] ?? 0).toString(), Colors.teal),
-                      ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 120,
-                        child: _buildStatCard('Approved', (_stats['approvedLeaves'] ?? 0).toString(), Colors.green),
-                      ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 120,
-                        child: _buildStatCard('Rejected', (_stats['rejectedLeaves'] ?? 0).toString(), Colors.red),
-                      ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 120,
-                        child: _buildStatCard('Pending', (_stats['pendingLeaves'] ?? 0).toString(), Colors.orange),
-                      ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 120,
-                        child: _buildStatCard('Active On-Duty', (_stats['activeOnDuty'] ?? 0).toString(), Colors.cyan),
-                      ),
-                    ],
+              const SizedBox(height: 20),
+              // Avatar + Name + Role Badge
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppTheme.brandGradient,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  initial,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              // Right Arrow
-              GestureDetector(
-                onTap: _scrollStatsRight,
-                child: Container(
-                  width: 30,
-                  height: 60,
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.chevron_right, color: Color(0xFF3B82F6), size: 24),
+              const SizedBox(height: 12),
+              Text(
+                name,
+                style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isDark ? AppTheme.darkIndigoBg : const Color(0xFFEEF2FF),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: isDark ? AppTheme.darkIndigoBorder : const Color(0xFFC7D2FE)),
+                ),
+                child: Text(
+                  role,
+                  style: TextStyle(
+                    color: isDark ? AppTheme.brandIndigoSoft : AppTheme.brandIndigo,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              // Details Card
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderCol),
+                ),
+                child: Column(
+                  children: [
+                    if (email.isNotEmpty)
+                      _buildProfileDetailRow(ctx, Icons.email_outlined, 'Email', email),
+                    if (email.isNotEmpty && staffId.isNotEmpty)
+                      Divider(height: 20, color: borderCol),
+                    if (staffId.isNotEmpty)
+                      _buildProfileDetailRow(ctx, Icons.badge_outlined, 'Staff ID', '#$staffId'),
+                    Divider(height: 20, color: borderCol),
+                    _buildProfileDetailRow(ctx, Icons.work_outline_rounded, 'Today\'s Mode', workMode),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark ? AppTheme.darkBorder : AppTheme.surfaceMuted,
+                    foregroundColor: textPrimary,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: isDark ? AppTheme.darkBorderStrong : AppTheme.hairline),
+                    ),
+                  ),
+                  child: const Text(
+                    'Close',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileDetailRow(BuildContext context, IconData icon, String label, String value) {
+    final bool isDark = AppTheme.isDark(context);
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: isDark ? AppTheme.darkIndigoBg : const Color(0xFFEEF2FF),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(
+            icon,
+            size: 17,
+            color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: AppTheme.textSecondary(context),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(
+                  color: AppTheme.textPrimary(context),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildEditorialSegment({
+    required String label,
+    required int count,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final bool isDark = AppTheme.isDark(context);
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? (isDark ? AppTheme.darkIndigoBg : Colors.white)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: isSelected
+                ? Border.all(
+                    color: isDark ? AppTheme.darkIndigoBorder : AppTheme.hairline,
+                    width: 1,
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected
+                      ? AppTheme.textPrimary(context)
+                      : AppTheme.textSecondary(context),
+                ),
+              ),
+              if (isSelected && count > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.brandGradient,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    count.toString(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactFilterPill(String filterKey, String label) {
+    final bool isSelected = _selectedFilter == filterKey;
+    final bool isDark = AppTheme.isDark(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _selectedFilter = isSelected ? null : filterKey;
+            _applyFilterAndYear(_selectedFilter, _selectedYear);
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          decoration: BoxDecoration(
+            gradient: isSelected ? AppTheme.brandGradient : null,
+            color: isSelected ? null : (isDark ? AppTheme.darkSurface : Colors.white),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isSelected
+                  ? const Color(0xFF6366F1)
+                  : AppTheme.border(context),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: isSelected
+                  ? Colors.white
+                  : (isDark ? const Color(0xFFCBD5E1) : AppTheme.mutedSlate),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -2074,27 +2145,21 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Colors.white,
-              Colors.grey[50]!,
-            ],
+            colors: AppTheme.isDark(context)
+                ? const [Color(0xFF111827), Color(0xFF0F172A)]
+                : [Colors.white, const Color(0xFFF8FAFC)],
           ),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: _getStatusColor(item['status']).withOpacity(0.2),
-            width: 1.5,
+            color: AppTheme.border(context),
+            width: 1.2,
           ),
           boxShadow: [
             BoxShadow(
-              color: _getStatusColor(item['status']).withOpacity(0.08),
-              blurRadius: 12,
+              color: AppTheme.brandIndigo.withOpacity(AppTheme.isDark(context) ? 0.10 : 0.05),
+              blurRadius: 14,
               offset: const Offset(0, 4),
               spreadRadius: 0,
-            ),
-            BoxShadow(
-              color: Colors.black.withOpacity(0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
             ),
           ],
         ),
@@ -2170,7 +2235,7 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 14,
-                              color: Colors.grey[900],
+                              color: AppTheme.textPrimary(context),
                               letterSpacing: 0.2,
                             ),
                           ),
@@ -2182,7 +2247,7 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 14,
-                              color: Colors.grey[900],
+                              color: AppTheme.textPrimary(context),
                               letterSpacing: 0.2,
                             ),
                           ),
@@ -2193,13 +2258,17 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
                             Container(
                               padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(
-                                color: Colors.blue[50],
+                                color: AppTheme.isDark(context)
+                                    ? AppTheme.darkIndigoBg
+                                    : const Color(0xFFEEF2FF),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Icon(
                                 Icons.calendar_today,
                                 size: 13,
-                                color: Colors.blue[700],
+                                color: AppTheme.isDark(context)
+                                    ? AppTheme.brandIndigoLight
+                                    : AppTheme.brandIndigo,
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -2208,7 +2277,7 @@ class _LeaveDashboardState extends State<LeaveDashboard> {
                               style: TextStyle(
                                 fontWeight: FontWeight.w500,
                                 fontSize: 12,
-                                color: Colors.grey[700],
+                                color: AppTheme.textSecondary(context),
                                 letterSpacing: 0.1,
                               ),
                             ),

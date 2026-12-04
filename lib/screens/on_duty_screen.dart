@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/attendance_service.dart';
 import '../services/auth_service.dart';
 import '../utils/ist_helper.dart';
+import '../theme/app_theme.dart';
 import '../utils/dialogs.dart';
 
 class OnDutyScreen extends StatefulWidget {
@@ -437,12 +438,28 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
     final isEditing = widget.existingLog != null;
     final title = isEditing ? 'Edit On-Duty' : 'On-Duty Visit';
 
+    final bool isDark = AppTheme.isDark(context);
     return Scaffold(
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: Text(title),
-        foregroundColor: Colors.white,
+        title: Text(
+          title,
+          style: TextStyle(
+            color: AppTheme.textPrimary(context),
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+          ),
+        ),
+        backgroundColor: isDark ? AppTheme.darkBgTop : Colors.white,
+        foregroundColor: AppTheme.textPrimary(context),
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: AppTheme.border(context)),
+        ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: Icon(Icons.arrow_back_rounded, color: AppTheme.textPrimary(context)),
           onPressed: () {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
@@ -451,21 +468,16 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
             }
           },
         ),
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-            ),
-          ),
-        ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: isEditing
-            ? _buildStartOnDutyForm() // Reuse form for editing
-            : (_isOnDuty ? _buildActiveOnDutyView() : _buildStartOnDutyForm()),
+      body: Container(
+        decoration: AppTheme.pageBackground(context),
+        height: double.infinity,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: isEditing
+              ? _buildStartOnDutyForm() // Reuse form for editing
+              : (_isOnDuty ? _buildActiveOnDutyView() : _buildStartOnDutyForm()),
+        ),
       ),
     );
   }
@@ -567,7 +579,7 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
               ),
               prefixIcon: const Icon(Icons.business, color: Color(0xFF3B82F6)),
               filled: true,
-              fillColor: Colors.grey.shade50,
+              fillColor: AppTheme.cardBg(context),
             ),
             validator: (value) {
               if (value == null || value.isEmpty) return 'Please enter client name';
@@ -584,7 +596,7 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
               ),
               prefixIcon: const Icon(Icons.location_on, color: Color(0xFF3B82F6)),
               filled: true,
-              fillColor: Colors.grey.shade50,
+              fillColor: AppTheme.cardBg(context),
             ),
             validator: (value) {
               if (value == null || value.isEmpty) return 'Please enter start location';
@@ -602,7 +614,7 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
                 ),
                 prefixIcon: const Icon(Icons.flag, color: Color(0xFF3B82F6)),
                 filled: true,
-                fillColor: Colors.grey.shade50,
+                fillColor: AppTheme.cardBg(context),
               ),
               validator: (value) {
                 if (value == null || value.isEmpty) return 'Please enter end location';
@@ -620,7 +632,7 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
               ),
               prefixIcon: const Icon(Icons.description, color: Color(0xFF3B82F6)),
               filled: true,
-              fillColor: Colors.grey.shade50,
+              fillColor: AppTheme.cardBg(context),
             ),
             validator: (value) {
               if (value == null || value.isEmpty) return 'Please enter purpose';
@@ -632,16 +644,8 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
             _buildEndTimeEditor(),
           ],
           const SizedBox(height: 24),
-          ElevatedButton(
+          AppTheme.gradientButton(
             onPressed: (_isLoading || (_isTodayHoliday && widget.existingLog == null) || (_isBeforeOfficeHours && widget.existingLog == null)) ? null : (widget.existingLog != null ? _updateOnDuty : _startOnDuty),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF3B82F6),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
             child: _isLoading
                 ? const SizedBox(
                     height: 20,
@@ -761,10 +765,10 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
                             Flexible(
                               child: Text(
                                 dateText,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
+                                  color: AppTheme.textPrimary(context),
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -807,10 +811,10 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
                             Flexible(
                               child: Text(
                                 timeText,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
+                                  color: AppTheme.textPrimary(context),
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -1039,7 +1043,7 @@ class _OnDutyScreenState extends State<OnDutyScreen> {
             ),
             prefixIcon: const Icon(Icons.flag, color: Color(0xFF3B82F6)),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: AppTheme.cardBg(context),
           ),
         ),
         const SizedBox(height: 16),

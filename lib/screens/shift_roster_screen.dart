@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../services/attendance_service.dart';
 import '../services/auth_service.dart';
 import '../utils/ist_helper.dart';
+import '../theme/app_theme.dart';
 
 class ShiftRosterScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -219,50 +220,50 @@ class _ShiftRosterScreenState extends State<ShiftRosterScreen> {
     final selectedDayEvents = _eventsForDay(selectedDayClamped);
     final uniqueEmployees = _uniqueEmployeesFrom(_events);
 
+    final bool isDark = AppTheme.isDark(context);
+    final Color textPrimary = AppTheme.textPrimary(context);
+    final Color textSecondary = AppTheme.textSecondary(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Column(
+      backgroundColor: AppTheme.bg(context),
+      body: Container(
+        decoration: AppTheme.pageBackground(context),
+        child: Column(
         children: [
-          // Top Gradient Header
+          // Header
           Container(
             padding: EdgeInsets.fromLTRB(
               16,
               MediaQuery.of(context).padding.top + 12,
               16,
-              16,
-            ),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(22),
-                bottomRight: Radius.circular(22),
-              ),
+              10,
             ),
             child: Row(
               children: [
                 if (widget.onBack != null)
                   Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-                      onPressed: widget.onBack,
-                      visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.only(right: 10),
+                    child: GestureDetector(
+                      onTap: widget.onBack,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: AppTheme.glassIconButton(radius: 15, dark: isDark),
+                        child: Icon(Icons.arrow_back_rounded, color: textPrimary, size: 20),
+                      ),
                     ),
                   ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Shift Roster',
                         style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+                          color: textPrimary,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.4,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -270,61 +271,73 @@ class _ShiftRosterScreenState extends State<ShiftRosterScreen> {
                         auth.canManageSchedule
                             ? 'Schedule Scope: $scopeText'
                             : 'No schedule permission enabled in Settings',
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: textSecondary,
                           fontSize: 12,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (auth.canManageSchedule)
-                  IconButton(
-                    tooltip: 'Filters',
-                    onPressed: () => setState(() => _showFilters = !_showFilters),
-                    icon: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Icon(
-                          _showFilters ? Icons.filter_alt_rounded : Icons.filter_alt_outlined,
-                          color: Colors.white,
-                        ),
-                        if (_activeFilterCount > 0)
-                          Positioned(
-                            right: -5,
-                            top: -5,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.white, width: 1.2),
-                              ),
-                              child: Text(
-                                _activeFilterCount.toString(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
+                if (auth.canManageSchedule) ...[
+                  GestureDetector(
+                    onTap: () => setState(() => _showFilters = !_showFilters),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: _showFilters
+                          ? BoxDecoration(
+                              gradient: AppTheme.brandGradient,
+                              borderRadius: BorderRadius.circular(15),
+                            )
+                          : AppTheme.glassIconButton(radius: 15, dark: isDark),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(
+                            _showFilters ? Icons.filter_alt_rounded : Icons.filter_alt_outlined,
+                            color: _showFilters ? Colors.white : textPrimary,
+                            size: 20,
+                          ),
+                          if (_activeFilterCount > 0)
+                            Positioned(
+                              right: 4,
+                              top: 4,
+                              child: Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.accentAmber,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 1.4),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                IconButton(
-                  tooltip: 'Refresh',
-                  onPressed: (_isLoading || _isRefreshing)
+                  const SizedBox(width: 8),
+                ],
+                GestureDetector(
+                  onTap: (_isLoading || _isRefreshing)
                       ? null
                       : () => _loadRosterEvents(isManualRefresh: true),
-                  icon: _isRefreshing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Icon(Icons.refresh_rounded, color: Colors.white),
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: AppTheme.glassIconButton(radius: 15, dark: isDark),
+                    alignment: Alignment.center,
+                    child: _isRefreshing
+                        ? SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: textPrimary),
+                          )
+                        : Icon(Icons.refresh_rounded, color: textPrimary, size: 20),
+                  ),
                 ),
               ],
             ),
@@ -366,6 +379,7 @@ class _ShiftRosterScreenState extends State<ShiftRosterScreen> {
                           ),
           ),
         ],
+      ),
       ),
     );
   }

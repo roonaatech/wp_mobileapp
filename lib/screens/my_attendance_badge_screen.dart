@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import '../services/attendance_service.dart';
 import '../services/auth_service.dart';
 import '../utils/ist_helper.dart';
+import '../theme/app_theme.dart';
 
 class MyAttendanceBadgeScreen extends StatefulWidget {
   final VoidCallback? onBackToHome;
@@ -1198,12 +1199,12 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
     final bool isViewingWfh = _isWfhDay;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.textPrimary(context), size: 20),
           onPressed: () {
             if (Navigator.of(context).canPop()) {
               Navigator.of(context).pop();
@@ -1214,8 +1215,8 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
         ),
         title: Text(
           isViewingWfh ? (_workMode == 'Hybrid' ? 'Hybrid Attendance' : 'WFH Attendance') : 'My Attendance Badge',
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: AppTheme.textPrimary(context),
             fontSize: 18,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.3,
@@ -1224,7 +1225,7 @@ class _MyAttendanceBadgeScreenState extends State<MyAttendanceBadgeScreen>
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
+            icon: Icon(Icons.refresh_rounded, color: AppTheme.textSecondary(context)),
             tooltip: 'Refresh',
             onPressed: () {
               HapticFeedback.selectionClick();

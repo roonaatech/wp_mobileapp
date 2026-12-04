@@ -5,6 +5,7 @@ import '../services/attendance_service.dart';
 import '../services/auth_service.dart';
 import '../utils/dialogs.dart';
 import '../utils/ist_helper.dart';
+import '../theme/app_theme.dart';
 
 class ApplyTimeOffScreen extends StatefulWidget {
   final VoidCallback? onSuccess;
@@ -531,13 +532,28 @@ class _ApplyTimeOffScreenState extends State<ApplyTimeOffScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = AppTheme.isDark(context);
     return Scaffold(
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: Text(widget.existingRequest != null ? 'Edit Time-Off' : 'Apply Time-Off'),
-        backgroundColor: const Color(0xFF3B82F6),
-        foregroundColor: Colors.white,
+        title: Text(
+          widget.existingRequest != null ? 'Edit Time-Off' : 'Apply Time-Off',
+          style: TextStyle(
+            color: AppTheme.textPrimary(context),
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+          ),
+        ),
+        backgroundColor: isDark ? AppTheme.darkBgTop : Colors.white,
+        foregroundColor: AppTheme.textPrimary(context),
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: AppTheme.border(context)),
+        ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: Icon(Icons.arrow_back_rounded, color: AppTheme.textPrimary(context)),
           onPressed: () {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
@@ -547,7 +563,10 @@ class _ApplyTimeOffScreenState extends State<ApplyTimeOffScreen> {
           },
         ),
       ),
-      body: SingleChildScrollView(
+      body: Container(
+        decoration: AppTheme.pageBackground(context),
+        height: double.infinity,
+        child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
@@ -621,7 +640,7 @@ class _ApplyTimeOffScreenState extends State<ApplyTimeOffScreen> {
                         ? ISTHelper.formatDate(_selectedDate!)
                         : 'Select Date',
                     style: TextStyle(
-                      color: _selectedDate != null ? Colors.black87 : Colors.grey[600],
+                      color: _selectedDate != null ? AppTheme.textPrimary(context) : AppTheme.textSecondary(context),
                     ),
                   ),
                 ),
@@ -708,7 +727,7 @@ class _ApplyTimeOffScreenState extends State<ApplyTimeOffScreen> {
                         child: Text(
                           _formatTime(_startTime),
                           style: TextStyle(
-                            color: _startTime != null ? Colors.black87 : Colors.grey[600],
+                            color: _startTime != null ? AppTheme.textPrimary(context) : AppTheme.textSecondary(context),
                           ),
                         ),
                       ),
@@ -736,7 +755,7 @@ class _ApplyTimeOffScreenState extends State<ApplyTimeOffScreen> {
                         child: Text(
                           _formatTime(_endTime),
                           style: TextStyle(
-                            color: _endTime != null ? Colors.black87 : Colors.grey[600],
+                            color: _endTime != null ? AppTheme.textPrimary(context) : AppTheme.textSecondary(context),
                           ),
                         ),
                       ),
@@ -800,24 +819,20 @@ class _ApplyTimeOffScreenState extends State<ApplyTimeOffScreen> {
 
               const SizedBox(height: 24),
 
-              ElevatedButton(
+              AppTheme.gradientButton(
                 onPressed: (_isLoading || (_isTodayHoliday && widget.existingRequest == null) || _isOutsideOfficeHours || _isSelectedDateHoliday) ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF3B82F6),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
                 child: _isLoading
                     ? const SizedBox(
-                        height: 20, 
-                        width: 20, 
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                       )
                     : Text(widget.existingRequest != null ? 'Update Request' : 'Submit Request'),
               ),
             ],
           ),
         ),
+      ),
       ),
     );
   }

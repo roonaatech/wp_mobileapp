@@ -8,8 +8,10 @@ import 'screens/home_screen.dart';
 import 'screens/change_password_screen.dart';
 import 'services/attendance_service.dart';
 import 'services/auth_service.dart';
+import 'services/theme_provider.dart';
 import 'utils/ist_helper.dart';
 import 'config/app_config.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runZonedGuarded(() async {
@@ -63,6 +65,7 @@ void main() {
     runApp(
       MultiProvider(
         providers: [
+          ChangeNotifierProvider(create: (_) => ThemeProvider()),
           ChangeNotifierProvider(create: (_) => AuthService()),
           ChangeNotifierProxyProvider<AuthService, AttendanceService>(
             create: (_) => AttendanceService(token: null),
@@ -95,12 +98,13 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = Provider.of<ThemeProvider>(context);
     return MaterialApp(
       title: 'WorkPulse',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B82F6)),
-        useMaterial3: true,
-      ),
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeProvider.themeMode,
       home: const AuthWrapper(),
       routes: {
         '/change-password': (context) => const ChangePasswordScreen(),

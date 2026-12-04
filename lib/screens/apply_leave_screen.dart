@@ -6,6 +6,7 @@ import '../services/attendance_service.dart';
 import '../services/auth_service.dart';
 import '../utils/dialogs.dart';
 import '../utils/ist_helper.dart';
+import '../theme/app_theme.dart';
 
 class ApplyLeaveScreen extends StatefulWidget {
   final VoidCallback? onSuccess;
@@ -402,13 +403,28 @@ class _ApplyLeaveScreenState extends State<ApplyLeaveScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = AppTheme.isDark(context);
     return Scaffold(
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: Text(widget.existingLeave != null ? 'Edit Leave' : 'Apply Leave'),
-        backgroundColor: const Color(0xFF3B82F6),
-        foregroundColor: Colors.white,
+        title: Text(
+          widget.existingLeave != null ? 'Edit Leave' : 'Apply Leave',
+          style: TextStyle(
+            color: AppTheme.textPrimary(context),
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+          ),
+        ),
+        backgroundColor: isDark ? AppTheme.darkBgTop : Colors.white,
+        foregroundColor: AppTheme.textPrimary(context),
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: AppTheme.border(context)),
+        ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: Icon(Icons.arrow_back_rounded, color: AppTheme.textPrimary(context)),
           onPressed: () {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
@@ -418,9 +434,12 @@ class _ApplyLeaveScreenState extends State<ApplyLeaveScreen> {
           },
         ),
       ),
-      body: _fetchingTypes 
-        ? const Center(child: CircularProgressIndicator())
-        : SingleChildScrollView(
+      body: Container(
+        decoration: AppTheme.pageBackground(context),
+        height: double.infinity,
+        child: _fetchingTypes
+            ? Center(child: CircularProgressIndicator(color: isDark ? AppTheme.brandIndigoLight : AppTheme.brandIndigo))
+            : SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
@@ -683,20 +702,20 @@ class _ApplyLeaveScreenState extends State<ApplyLeaveScreen> {
                 validator: (value) => value == null || value.isEmpty ? 'Please enter a reason' : null,
               ),
               const SizedBox(height: 24),
-              ElevatedButton(
+              AppTheme.gradientButton(
                 onPressed: (_isLoading || (_isTodayHoliday && widget.existingLeave == null) || _isExceedingLimit() || _isHolidayRestricted() || (_startDate != null && _endDate != null && _findAttendedDateInRange(_startDate!, _endDate!) != null)) ? null : _submitLeave,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF3B82F6),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
                 child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
                     : Text(widget.existingLeave != null ? 'Update Application' : 'Submit Application'),
               ),
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -867,7 +886,7 @@ class _ApplyLeaveScreenState extends State<ApplyLeaveScreen> {
                               ),
                               child: Text(
                                 '${day.day}',
-                                style: const TextStyle(color: Colors.black87),
+                                style: TextStyle(color: AppTheme.textPrimary(context)),
                               ),
                             );
                           }

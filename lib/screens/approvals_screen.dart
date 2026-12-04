@@ -4,6 +4,7 @@ import '../services/attendance_service.dart';
 import '../services/auth_service.dart';
 import '../utils/dialogs.dart';
 import '../utils/ist_helper.dart';
+import '../theme/app_theme.dart';
 
 class ApprovalsScreen extends StatefulWidget {
   final VoidCallback? onApprovalChanged;
@@ -861,9 +862,15 @@ class ApprovalsScreenState extends State<ApprovalsScreen> {
       return true;
     }).toList();
 
+    final bool isDark = AppTheme.isDark(context);
+    final Color textPrimary = AppTheme.textPrimary(context);
+    final Color textSecondary = AppTheme.textSecondary(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Column(
+      backgroundColor: AppTheme.bg(context),
+      body: Container(
+        decoration: AppTheme.pageBackground(context),
+        child: Column(
         children: [
           // Header
           Container(
@@ -871,18 +878,7 @@ class ApprovalsScreenState extends State<ApprovalsScreen> {
               16,
               MediaQuery.of(context).padding.top + 12,
               16,
-              16,
-            ),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(22),
-                bottomRight: Radius.circular(22),
-              ),
+              14,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -891,31 +887,37 @@ class ApprovalsScreenState extends State<ApprovalsScreen> {
                   children: [
                     if (widget.onBack != null)
                       Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: IconButton(
-                          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-                          onPressed: widget.onBack,
-                          visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.only(right: 10),
+                        child: GestureDetector(
+                          onTap: widget.onBack,
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: AppTheme.glassIconButton(radius: 15, dark: isDark),
+                            child: Icon(Icons.arrow_back_rounded, color: textPrimary, size: 20),
+                          ),
                         ),
                       ),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Approvals',
                             style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
+                              color: textPrimary,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.4,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             _permissionsSummaryText(auth),
-                            style: const TextStyle(
-                              color: Colors.white70,
+                            style: TextStyle(
+                              color: textSecondary,
                               fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -923,32 +925,37 @@ class ApprovalsScreenState extends State<ApprovalsScreen> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: (_isLoading || _isRefreshing)
+                    GestureDetector(
+                      onTap: (_isLoading || _isRefreshing)
                           ? null
                           : () => loadApprovals(isManualRefresh: true),
-                      icon: _isRefreshing
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.refresh_rounded, color: Colors.white),
-                      tooltip: 'Refresh',
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: AppTheme.glassIconButton(radius: 15, dark: isDark),
+                        alignment: Alignment.center,
+                        child: _isRefreshing
+                            ? SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: textPrimary,
+                                ),
+                              )
+                            : Icon(Icons.refresh_rounded, color: textPrimary, size: 20),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
 
                 // Status Segmented Toggle (Pending / Approved / Rejected)
                 Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppTheme.surfaceMuted,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     children: ['Pending', 'Approved', 'Rejected'].map((status) {
@@ -962,20 +969,44 @@ class ApprovalsScreenState extends State<ApprovalsScreen> {
                             }
                           },
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
+                            duration: const Duration(milliseconds: 160),
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             decoration: BoxDecoration(
-                              color: isSelected ? Colors.white : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
+                              color: isSelected ? AppTheme.surface : Colors.transparent,
+                              borderRadius: BorderRadius.circular(6),
+                              border: isSelected ? Border.all(color: AppTheme.hairline, width: 0.8) : null,
                             ),
                             alignment: Alignment.center,
-                            child: Text(
-                              status,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: isSelected ? const Color(0xFF1E40AF) : Colors.white,
-                              ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  status,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                    color: isSelected ? AppTheme.obsidian : AppTheme.mutedSlate,
+                                  ),
+                                ),
+                                if (isSelected && permitted.isNotEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.obsidian,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      permitted.length.toString(),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),
@@ -1143,6 +1174,7 @@ class ApprovalsScreenState extends State<ApprovalsScreen> {
                       ),
           ),
         ],
+      ),
       ),
     );
   }
