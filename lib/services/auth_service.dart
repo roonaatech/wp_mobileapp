@@ -182,6 +182,27 @@ class AuthService with ChangeNotifier {
     _currentPassword = password;
   }
 
+  bool _isJwtExpired(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return true;
+      final normalized = base64Url.normalize(parts[1]);
+      final payload = json.decode(utf8.decode(base64Url.decode(normalized)));
+      if (payload is Map && payload['exp'] != null) {
+        final exp = payload['exp'] is int
+            ? payload['exp'] as int
+            : int.tryParse(payload['exp'].toString());
+        if (exp != null) {
+          final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+          return nowSeconds >= exp;
+        }
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
   bool get isAuth {
     return _token != null;
   }
@@ -258,7 +279,18 @@ class AuthService with ChangeNotifier {
     if (!prefs.containsKey('token')) {
       return false;
     }
-    _token = prefs.getString('token');
+    final savedToken = prefs.getString('token');
+    if (savedToken == null || savedToken.isEmpty || _isJwtExpired(savedToken)) {
+      print('Cached auth token is missing or expired. Clearing session and showing login.');
+      await prefs.remove('userData');
+      await prefs.remove('token');
+      await prefs.remove('userId');
+      await prefs.remove('userName');
+      _token = null;
+      notifyListeners();
+      return false;
+    }
+    _token = savedToken;
 
     // Load userData
     final userDataString = prefs.getString('userData');
